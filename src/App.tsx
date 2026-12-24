@@ -1,0 +1,425 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  DUAL_RATES_BY_RANGE,
+  INITIAL_AGENTS,
+  INITIAL_MEMBERS,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_SETTINGS,
+  INITIAL_STORES,
+  PERFORMANCE_BY_RANGE,
+  WORKSPACES,
+} from './data/seedData';
+import {
+  ClaudeAgent,
+  DashboardSettings,
+  MarketplaceTemplate,
+  NavView,
+  NotificationItem,
+  TeamMember,
+  TimeRange,
+  VectorStore,
+  WorkspaceOption,
+} from './types';
+import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
+import { AgentBriefingCard } from './components/AgentBriefingCard';
+import { SuccessErrorChart } from './components/SuccessErrorChart';
+import { InviteMembersCard } from './components/InviteMembersCard';
+import { OverallPerformanceChart } from './components/OverallPerformanceChart';
+import { AgentActivityTable } from './components/AgentActivityTable';
+import { AgentInspectorDrawer } from './components/AgentInspectorDrawer';
+import { InviteMemberModal } from './components/InviteMemberModal';
+import {
+  BillingView,
+  CreateAgentView,
+  CreateStoreView,
+  DocumentationView,
+  MarketplaceView,
+  MyAgentsView,
+  SettingsView,
+  SupportView,
+  VectorStoresView,
+} from './components/SecondaryViews';
+
+const STORAGE_KEY = 'elfabrix_claude_state_v1';
+
+interface PersistedState {
+  agents: ClaudeAgent[];
+  stores: VectorStore[];
+  members: TeamMember[];
+  settings: DashboardSettings;
+  workspaceId: string;
+}
+
+function loadPersistedState(): PersistedState {
+  if (typeof window === 'undefined') {
+    return {
+      agents: INITIAL_AGENTS,
+      stores: INITIAL_STORES,
+      members: INITIAL_MEMBERS,
+      settings: INITIAL_SETTINGS,
+      workspaceId: WORKSPACES[0].id,
+    };
+  }
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) throw new Error('empty');
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    return {
+      agents: Array.isArray(parsed.agents) ? parsed.agents : INITIAL_AGENTS,
+      stores: Array.isArray(parsed.stores) ? parsed.stores : INITIAL_STORES,
+      members: Array.isArray(parsed.members) ? parsed.members : INITIAL_MEMBERS,
+      settings: parsed.settings ? { ...INITIAL_SETTINGS, ...parsed.settings } : INITIAL_SETTINGS,
+      workspaceId: parsed.workspaceId ?? WORKSPACES[0].id,
+    };
+  } catch {
+    return {
+      agents: INITIAL_AGENTS,
+      stores: INITIAL_STORES,
+      members: INITIAL_MEMBERS,
+      settings: INITIAL_SETTINGS,
+      workspaceId: WORKSPACES[0].id,
+    };
+  }
+}
+
+export default function App() {
+  const initial = useMemo(() => loadPersistedState(), []);
+
+  const [activeView, setActiveView] = useState<NavView>('dashboard');
+  const [range, setRange] = useState<TimeRange>('Y');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [agents, setAgents] = useState<ClaudeAgent[]>(initial.agents);
+  const [stores, setStores] = useState<VectorStore[]>(initial.stores);
+  const [members, setMembers] = useState<TeamMember[]>(initial.members);
+  const [settings, setSettings] = useState<DashboardSettings>(initial.settings);
+  const [workspaceId, setWorkspaceId] = useState<string>(initial.workspaceId);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+
+  const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [briefingFocusCount, setBriefingFocusCount] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const selectedWorkspace: WorkspaceOption =
+    WORKSPACES.find((w) => w.id === workspaceId) ?? WORKSPACES[0];
+
+  const inspectedAgent = agents.find((a) => a.id === inspectedAgentId) ?? null;
+
+  useEffect(() => {
+    try {
+      const payload: PersistedState = {
+        agents,
+        stores,
+        members,
+        settings,
+        workspaceId,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [agents, stores, members, settings, workspaceId]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  };
+
+  // Derived metrics for briefing card
+  const activeAgents = agents.filter((a) => a.status === 'active');
+  const avgSuccessRate = agents.length
+    ? Math.round(agents.reduce((s, a) => s + a.successRate, 0) / agents.length)
+    : 0;
+  const totalTokensK = agents.reduce((s, a) => s + a.tokensUsedK, 0);
+  const topAgent = [...agents].sort((a, b) => b.successRate - a.successRate)[0];
+  const topErrorAgent = [...agents].sort((a, b) => b.errorRate - a.errorRate)[0];
+
+  const perfData = PERFORMANCE_BY_RANGE[range];
+  const dualRateData = DUAL_RATES_BY_RANGE[range];
+
+  // Handlers
+  const handleToggleAgentStatus = (id: string) => {
+    setAgents((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? { ...a, status: a.status === 'active' ? 'paused' : 'active' }
+          : a
+      )
+    );
+  };
+
+  const handleDeleteAgent = (id: string) => {
+    const target = agents.find((a) => a.id === id);
+    setAgents((prev) => prev.filter((a) => a.id !== id));
+    if (inspectedAgentId === id) setInspectedAgentId(null);
+    if (target) showToast(`Removed ${target.name}`);
+  };
+
+  const handleUpdatePrompt = (agentId: string, prompt: string) => {
+    setAgents((prev) =>
+      prev.map((a) => (a.id === agentId ? { ...a, systemPrompt: prompt } : a))
+    );
+    showToast('System prompt updated');
+  };
+
+  const handleCreateAgent = (
+    draft: Omit<ClaudeAgent, 'id' | 'traces' | 'lastActive'>
+  ) => {
+    const created: ClaudeAgent = {
+      ...draft,
+      id: `ag-${Date.now()}`,
+      lastActive: 'Just now',
+      traces: [],
+    };
+    setAgents((prev) => [created, ...prev]);
+    setActiveView('dashboard');
+    showToast(`Launched ${created.name}`);
+  };
+
+  const handleDeployTemplate = (tpl: MarketplaceTemplate) => {
+    const created: ClaudeAgent = {
+      id: `ag-${Date.now()}`,
+      name: tpl.name,
+      role: tpl.category,
+      model: tpl.model,
+      errorRate: 100 - tpl.avgSuccess,
+      successRate: tpl.avgSuccess,
+      tools: tpl.tools,
+      extraTools: tpl.extraTools,
+      tokensUsedK: 0,
+      monthlyCostUsd: 0,
+      avgLatencyMs: tpl.model.includes('Haiku') ? 280 : tpl.model.includes('Opus') ? 890 : 520,
+      totalRuns: 0,
+      status: 'active',
+      systemPrompt: tpl.systemPrompt,
+      temperature: 0.2,
+      maxTokens: 4096,
+      lastActive: 'Just now',
+      traces: [],
+    };
+    setAgents((prev) => [created, ...prev]);
+    showToast(`Deployed ${tpl.name} to ${selectedWorkspace.name}`);
+  };
+
+  const handleCreateStore = (
+    draft: Omit<VectorStore, 'id' | 'updatedAt' | 'retrievalMetric'>
+  ) => {
+    const created: VectorStore = {
+      ...draft,
+      id: `vs-${Date.now()}`,
+      updatedAt: 'Just now',
+      retrievalMetric: 'Indexing',
+    };
+    setStores((prev) => [created, ...prev]);
+    setActiveView('stores');
+    showToast(`Created store ${created.name}`);
+  };
+
+  const handleDeleteStore = (id: string) => {
+    const target = stores.find((s) => s.id === id);
+    setStores((prev) => prev.filter((s) => s.id !== id));
+    if (target) showToast(`Deleted ${target.name}`);
+  };
+
+  const handleInviteMember = (
+    draft: Omit<TeamMember, 'id' | 'ringX' | 'ringY' | 'size'>
+  ) => {
+    const newMember: TeamMember = {
+      ...draft,
+      id: `tm-${Date.now()}`,
+      ringX: 25 + Math.floor(Math.random() * 52),
+      ringY: 28 + Math.floor(Math.random() * 34),
+      size: 34,
+    };
+    setMembers((prev) => [newMember, ...prev]);
+    showToast(`Invitation sent to ${draft.name}`);
+  };
+
+  const handleResetDemo = () => {
+    setAgents(INITIAL_AGENTS);
+    setStores(INITIAL_STORES);
+    setMembers(INITIAL_MEMBERS);
+    setSettings(INITIAL_SETTINGS);
+    setWorkspaceId(WORKSPACES[0].id);
+    setNotifications(INITIAL_NOTIFICATIONS);
+    showToast('Sample workspace data restored');
+  };
+
+  return (
+    <div className="min-h-screen w-full p-2.5 sm:p-3 flex gap-3 lg:gap-5 text-slate-100 max-w-[1600px] mx-auto">
+      {/* Persistent Floating Rounded Sidebar */}
+      <Sidebar
+        activeView={activeView}
+        onNavigate={setActiveView}
+        workspaces={WORKSPACES}
+        selectedWorkspace={selectedWorkspace}
+        onSelectWorkspace={(ws) => {
+          setWorkspaceId(ws.id);
+          showToast(`Switched to ${ws.name}`);
+        }}
+        isOpenMobile={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col gap-5 pb-6 px-1 sm:px-2 lg:pr-4">
+        <TopBar
+          activeView={activeView}
+          agents={agents}
+          notifications={notifications}
+          onMarkAllRead={() =>
+            setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          }
+          onNavigate={setActiveView}
+          onInspectAgent={(agent) => setInspectedAgentId(agent.id)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenBriefingFocus={() => {
+            setActiveView('dashboard');
+            setBriefingFocusCount((c) => c + 1);
+          }}
+        />
+
+        <main className="flex-1 min-w-0">
+          {activeView === 'dashboard' && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-7 xl:gap-9 items-start">
+              {/* Left Column: Claude Briefing + Dual Success/Error Chart + Orbital Invite */}
+              <div className="xl:col-span-5 flex flex-col gap-7 min-w-0">
+                <AgentBriefingCard
+                  workspaceName={selectedWorkspace.name}
+                  activeAgentsCount={activeAgents.length}
+                  avgSuccessRate={avgSuccessRate}
+                  totalTokensK={totalTokensK}
+                  topAgentName={topAgent?.name ?? 'Code Assistant'}
+                  topErrorAgentName={topErrorAgent?.name ?? 'Trend Analyzer'}
+                  voiceEnabled={settings.streamBriefingVoice}
+                  focusTrigger={briefingFocusCount}
+                  onQuickAction={(action) => {
+                    if (action === 'top-error' && topErrorAgent) {
+                      setInspectedAgentId(topErrorAgent.id);
+                    } else if (action === 'agents' && topAgent) {
+                      setInspectedAgentId(topAgent.id);
+                    } else {
+                      setActiveView('billing');
+                    }
+                  }}
+                />
+
+                <SuccessErrorChart columns={dualRateData} range={range} />
+
+                <InviteMembersCard
+                  members={members}
+                  onOpenInvite={() => setInviteOpen(true)}
+                />
+              </div>
+
+              {/* Right Column: Hero Stepped Area Chart + Agent Activity Table */}
+              <div className="xl:col-span-7 flex flex-col gap-8 min-w-0">
+                <OverallPerformanceChart
+                  range={range}
+                  onRangeChange={setRange}
+                  growthPct={perfData.growthPct}
+                  headlineNote={perfData.headlineNote}
+                  points={perfData.points}
+                />
+
+                <AgentActivityTable
+                  agents={agents}
+                  onInspect={(agent) => setInspectedAgentId(agent.id)}
+                  onToggleStatus={handleToggleAgentStatus}
+                  onDelete={handleDeleteAgent}
+                  onCreateClick={() => setActiveView('create-agent')}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeView === 'agents' && (
+            <MyAgentsView
+              agents={agents}
+              onInspect={(a) => setInspectedAgentId(a.id)}
+              onToggleStatus={handleToggleAgentStatus}
+              onDelete={handleDeleteAgent}
+              onCreateNew={() => setActiveView('create-agent')}
+            />
+          )}
+
+          {activeView === 'create-agent' && (
+            <CreateAgentView
+              defaultModel={settings.defaultModel}
+              onCreate={handleCreateAgent}
+              onCancel={() => setActiveView('agents')}
+            />
+          )}
+
+          {activeView === 'stores' && (
+            <VectorStoresView
+              stores={stores}
+              onDelete={handleDeleteStore}
+              onCreateNew={() => setActiveView('create-store')}
+            />
+          )}
+
+          {activeView === 'create-store' && (
+            <CreateStoreView
+              onCreate={handleCreateStore}
+              onCancel={() => setActiveView('stores')}
+            />
+          )}
+
+          {activeView === 'billing' && (
+            <BillingView agents={agents} workspace={selectedWorkspace} />
+          )}
+
+          {activeView === 'marketplace' && (
+            <MarketplaceView onDeployTemplate={handleDeployTemplate} />
+          )}
+
+          {activeView === 'documentation' && <DocumentationView />}
+
+          {activeView === 'support' && <SupportView />}
+
+          {activeView === 'settings' && (
+            <SettingsView
+              settings={settings}
+              onChange={(next) => {
+                setSettings(next);
+                showToast('Settings saved');
+              }}
+              onResetDemo={handleResetDemo}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Slide-over Agent Inspector */}
+      <AgentInspectorDrawer
+        agent={inspectedAgent}
+        onClose={() => setInspectedAgentId(null)}
+        onUpdatePrompt={handleUpdatePrompt}
+        onToggleStatus={handleToggleAgentStatus}
+      />
+
+      {/* Invite Team Member Modal */}
+      <InviteMemberModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        onInvite={handleInviteMember}
+      />
+
+      {/* Quiet Toast Feedback */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#161a26] border border-[#18f0ea]/35 text-[13px] text-slate-100 shadow-2xl"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

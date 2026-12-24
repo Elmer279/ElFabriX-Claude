@@ -1,0 +1,6 @@
+{
+  "name": "ElFabriX - Claude",
+  "description": "Infrastructure dashboard for orchestrating, monitoring, and analyzing Claude AI agents, tool bundles, vector stores, and token usage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
