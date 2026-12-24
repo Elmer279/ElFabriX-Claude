@@ -11,6 +11,7 @@ import {
   WORKSPACES,
 } from './data/seedData';
 import {
+  AgenticProject,
   ClaudeAgent,
   DashboardSettings,
   MarketplaceTemplate,
@@ -21,6 +22,10 @@ import {
   VectorStore,
   WorkspaceOption,
 } from './types';
+import {
+  createBlankAgenticProject,
+  createInquiryDeskReferenceProject,
+} from './data/claudeAgentSpecs';
 import {
   clearCachedAccessToken,
   googleSignIn,
@@ -38,8 +43,11 @@ import { AgentInspectorDrawer } from './components/AgentInspectorDrawer';
 import { InviteMemberModal } from './components/InviteMemberModal';
 import { GeminiAdvisorDrawer } from './components/GeminiAdvisorDrawer';
 import { GoogleDriveView } from './components/GoogleDriveView';
+import { GoogleDocsView } from './components/GoogleDocsView';
+import { GoogleSheetsView } from './components/GoogleSheetsView';
+import { GmailView } from './components/GmailView';
+import { CreateProjectView } from './components/CreateProjectView';
 import {
-  BillingView,
   CreateAgentView,
   CreateStoreView,
   DocumentationView,
@@ -55,16 +63,19 @@ const STORAGE_KEY = 'elfabrix_claude_state_v1';
 interface PersistedState {
   agents: ClaudeAgent[];
   stores: VectorStore[];
+  agenticProjects: AgenticProject[];
   members: TeamMember[];
   settings: DashboardSettings;
   workspaceId: string;
 }
 
 function loadPersistedState(): PersistedState {
+  const defaultProjects = [createInquiryDeskReferenceProject()];
   if (typeof window === 'undefined') {
     return {
       agents: INITIAL_AGENTS,
       stores: INITIAL_STORES,
+      agenticProjects: defaultProjects,
       members: INITIAL_MEMBERS,
       settings: INITIAL_SETTINGS,
       workspaceId: WORKSPACES[0].id,
@@ -77,6 +88,10 @@ function loadPersistedState(): PersistedState {
     return {
       agents: Array.isArray(parsed.agents) ? parsed.agents : INITIAL_AGENTS,
       stores: Array.isArray(parsed.stores) ? parsed.stores : INITIAL_STORES,
+      agenticProjects:
+        Array.isArray(parsed.agenticProjects) && parsed.agenticProjects.length > 0
+          ? parsed.agenticProjects
+          : defaultProjects,
       members: Array.isArray(parsed.members) ? parsed.members : INITIAL_MEMBERS,
       settings: parsed.settings ? { ...INITIAL_SETTINGS, ...parsed.settings } : INITIAL_SETTINGS,
       workspaceId: parsed.workspaceId ?? WORKSPACES[0].id,
@@ -85,6 +100,7 @@ function loadPersistedState(): PersistedState {
     return {
       agents: INITIAL_AGENTS,
       stores: INITIAL_STORES,
+      agenticProjects: defaultProjects,
       members: INITIAL_MEMBERS,
       settings: INITIAL_SETTINGS,
       workspaceId: WORKSPACES[0].id,
@@ -101,6 +117,9 @@ export default function App() {
 
   const [agents, setAgents] = useState<ClaudeAgent[]>(initial.agents);
   const [stores, setStores] = useState<VectorStore[]>(initial.stores);
+  const [agenticProjects, setAgenticProjects] = useState<AgenticProject[]>(
+    initial.agenticProjects
+  );
   const [members, setMembers] = useState<TeamMember[]>(initial.members);
   const [settings, setSettings] = useState<DashboardSettings>(initial.settings);
   const [workspaceId, setWorkspaceId] = useState<string>(initial.workspaceId);
@@ -188,6 +207,7 @@ export default function App() {
       const payload: PersistedState = {
         agents,
         stores,
+        agenticProjects,
         members,
         settings,
         workspaceId,
@@ -196,7 +216,7 @@ export default function App() {
     } catch {
       // Ignore storage quota errors
     }
-  }, [agents, stores, members, settings, workspaceId]);
+  }, [agents, stores, agenticProjects, members, settings, workspaceId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -315,9 +335,41 @@ export default function App() {
     showToast(`Invitation sent to ${draft.name}`);
   };
 
+  const handleCreateProject = (title: string, originalInput: string): string => {
+    const created = createBlankAgenticProject(title, originalInput);
+    setAgenticProjects((prev) => [created, ...prev]);
+    showToast(`Created project "${created.title}"`);
+    return created.id;
+  };
+
+  const handleUpdateProject = (
+    projectId: string,
+    updater: (prev: AgenticProject) => AgenticProject
+  ) => {
+    setAgenticProjects((prev) =>
+      prev.map((p) => (p.id === projectId ? updater(p) : p))
+    );
+  };
+
+  const handleDeleteProject = (id: string) => {
+    const target = agenticProjects.find((p) => p.id === id);
+    setAgenticProjects((prev) => prev.filter((p) => p.id !== id));
+    if (target) showToast(`Removed project "${target.title}"`);
+  };
+
+  const handleLoadReferenceProject = () => {
+    const ref = createInquiryDeskReferenceProject();
+    setAgenticProjects((prev) => {
+      if (prev.some((p) => p.id === ref.id)) return prev;
+      return [ref, ...prev];
+    });
+    showToast('Inquiry Desk reference project ready');
+  };
+
   const handleResetDemo = () => {
     setAgents(INITIAL_AGENTS);
     setStores(INITIAL_STORES);
+    setAgenticProjects([createInquiryDeskReferenceProject()]);
     setMembers(INITIAL_MEMBERS);
     setSettings(INITIAL_SETTINGS);
     setWorkspaceId(WORKSPACES[0].id);
@@ -382,7 +434,7 @@ export default function App() {
                     } else if (action === 'agents' && topAgent) {
                       setInspectedAgentId(topAgent.id);
                     } else {
-                      setActiveView('billing');
+                      setActiveView('create-project');
                     }
                   }}
                 />
@@ -434,6 +486,17 @@ export default function App() {
             />
           )}
 
+          {activeView === 'create-project' && (
+            <CreateProjectView
+              projects={agenticProjects}
+              onCreateProject={handleCreateProject}
+              onUpdateProject={handleUpdateProject}
+              onDeleteProject={handleDeleteProject}
+              onLoadReferenceProject={handleLoadReferenceProject}
+              onToast={showToast}
+            />
+          )}
+
           {activeView === 'stores' && (
             <VectorStoresView
               stores={stores}
@@ -468,8 +531,65 @@ export default function App() {
             />
           )}
 
-          {activeView === 'billing' && (
-            <BillingView agents={agents} workspace={selectedWorkspace} />
+          {activeView === 'docs' && (
+            <GoogleDocsView
+              user={driveUser}
+              token={driveToken}
+              isCheckingAuth={isCheckingAuth}
+              needsAuth={needsAuth}
+              isSigningIn={isSigningInDrive}
+              authNotice={authNotice}
+              workspaceName={selectedWorkspace.name}
+              agents={agents}
+              onSignIn={() => void handleGoogleSignIn()}
+              onSignOut={() => void handleGoogleSignOut()}
+              onAuthExpired={handleDriveAuthExpired}
+              onAnalyzeDoc={(title, content) => {
+                setAttachedDriveDoc({ title, content });
+                setAdvisorOpen(true);
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === 'sheets' && (
+            <GoogleSheetsView
+              user={driveUser}
+              token={driveToken}
+              isCheckingAuth={isCheckingAuth}
+              needsAuth={needsAuth}
+              isSigningIn={isSigningInDrive}
+              authNotice={authNotice}
+              workspaceName={selectedWorkspace.name}
+              agents={agents}
+              onSignIn={() => void handleGoogleSignIn()}
+              onSignOut={() => void handleGoogleSignOut()}
+              onAuthExpired={handleDriveAuthExpired}
+              onAnalyzeSheet={(title, content) => {
+                setAttachedDriveDoc({ title, content });
+                setAdvisorOpen(true);
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === 'gmail' && (
+            <GmailView
+              user={driveUser}
+              token={driveToken}
+              isCheckingAuth={isCheckingAuth}
+              needsAuth={needsAuth}
+              isSigningIn={isSigningInDrive}
+              authNotice={authNotice}
+              onSignIn={() => void handleGoogleSignIn()}
+              onSignOut={() => void handleGoogleSignOut()}
+              onAuthExpired={handleDriveAuthExpired}
+              onAnalyzeEmail={(title, content) => {
+                setAttachedDriveDoc({ title, content });
+                setAdvisorOpen(true);
+              }}
+              onToast={showToast}
+            />
           )}
 
           {activeView === 'marketplace' && (

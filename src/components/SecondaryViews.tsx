@@ -3,7 +3,6 @@ import {
   Check,
   Copy,
   Database,
-  Download,
   Pause,
   Play,
   Plus,
@@ -17,9 +16,8 @@ import {
   MarketplaceTemplate,
   ToolKey,
   VectorStore,
-  WorkspaceOption,
 } from '../types';
-import { BILLING_INVOICES, MARKETPLACE_TEMPLATES } from '../data/seedData';
+import { MARKETPLACE_TEMPLATES } from '../data/seedData';
 import { ClaudeAgentEmblem, TOOL_META, ToolIcon } from './ToolIcon';
 
 const ALL_MODELS: ClaudeModel[] = [
@@ -581,109 +579,6 @@ export function CreateStoreView({
         </div>
       </div>
     </form>
-  );
-}
-
-/* ----------------- Billing View ----------------- */
-export function BillingView({
-  agents,
-  workspace,
-}: {
-  agents: ClaudeAgent[];
-  workspace: WorkspaceOption;
-}) {
-  const totalSpend = agents.reduce((sum, a) => sum + a.monthlyCostUsd, 0);
-  const pctUsed = Math.min(100, Math.round((totalSpend / workspace.monthlyBudgetUsd) * 100));
-
-  const exportCsv = () => {
-    const header = 'Invoice,Period,Model Mix,Tokens,Amount,Status\n';
-    const rows = BILLING_INVOICES.map(
-      (i) => `${i.id},${i.period},"${i.modelMix}",${i.tokens},${i.amount},${i.status}`
-    ).join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'elfabrix-claude-invoices.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[24px] font-semibold text-white tracking-tight">
-            Billing & Token Spend
-          </h1>
-          <p className="text-[13.5px] text-slate-400 mt-1">
-            {workspace.name} · {workspace.plan} plan
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[13px] text-white cursor-pointer"
-        >
-          <Download className="w-4 h-4 text-[#18f0ea]" />
-          Download CSV
-        </button>
-      </div>
-
-      <div className="panel-obsidian rounded-2xl p-6 space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <div className="text-[12px] text-slate-400">Current billing cycle</div>
-            <div className="font-display text-[30px] font-semibold font-mono-tabular text-white mt-0.5">
-              ${totalSpend.toFixed(2)}
-              <span className="text-[15px] text-slate-500 font-normal ml-2">
-                / ${workspace.monthlyBudgetUsd.toLocaleString()} budget
-              </span>
-            </div>
-          </div>
-          <span className="font-mono-tabular text-[13px] text-[#18f0ea]">{pctUsed}% utilized</span>
-        </div>
-
-        <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-[#18f0ea] via-[#8576f5] to-[#ff7c52] transition-all"
-            style={{ width: `${pctUsed}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="panel-obsidian rounded-2xl p-5 overflow-x-auto">
-        <h2 className="font-display text-[16px] font-medium text-white mb-4">Invoices</h2>
-        <table className="w-full min-w-[540px] border-collapse">
-          <thead>
-            <tr className="text-[11px] text-slate-500 border-b border-white/[0.06]">
-              <th className="text-left pb-2.5 font-medium">Invoice</th>
-              <th className="text-left pb-2.5 font-medium">Period</th>
-              <th className="text-left pb-2.5 font-medium">Model mix</th>
-              <th className="text-right pb-2.5 font-medium">Tokens</th>
-              <th className="text-right pb-2.5 font-medium">Amount</th>
-              <th className="text-right pb-2.5 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.045] text-[13px]">
-            {BILLING_INVOICES.map((inv) => (
-              <tr key={inv.id} className="hover:bg-white/[0.02]">
-                <td className="py-3 font-mono-tabular text-slate-200">{inv.id}</td>
-                <td className="py-3 text-slate-400">{inv.period}</td>
-                <td className="py-3 text-slate-400">{inv.modelMix}</td>
-                <td className="py-3 text-right font-mono-tabular text-slate-200">{inv.tokens}</td>
-                <td className="py-3 text-right font-mono-tabular text-white">{inv.amount}</td>
-                <td className="py-3 text-right">
-                  <span className={inv.status === 'Paid' ? 'text-[#18f0ea]' : 'text-[#ff7c52]'}>
-                    {inv.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }
 

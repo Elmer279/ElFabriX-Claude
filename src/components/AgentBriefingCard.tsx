@@ -14,7 +14,7 @@ interface AgentBriefingCardProps {
   topErrorAgentName: string;
   voiceEnabled: boolean;
   focusTrigger: number;
-  onQuickAction: (action: 'top-error' | 'billing' | 'agents' | 'advisor') => void;
+  onQuickAction: (action: 'top-error' | 'project' | 'agents' | 'advisor') => void;
 }
 
 const WAVE_BARS = [
@@ -287,11 +287,11 @@ export function AgentBriefingCard({
               type="button"
               onClick={() => {
                 setIsListening(false);
-                onQuickAction('billing');
+                onQuickAction('project');
               }}
               className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#8576f5]/60 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
-              Review token spend
+              New multi-agent project
             </button>
           </div>
         )}

@@ -21,12 +21,15 @@ interface TopBarProps {
 
 const VIEW_BREADCRUMBS: Record<NavView, [string, string]> = {
   dashboard: ['Dashboard', 'Overview'],
-  billing: ['General', 'Billing'],
   'create-agent': ['Agents', 'Create an agent'],
   agents: ['Agents', 'My agents'],
+  'create-project': ['Agents', 'Create a Project (Multi-Agent Approach)'],
   'create-store': ['Stores', 'Create a vector store'],
   stores: ['Stores', 'My stores'],
   drive: ['Stores', 'Google Drive'],
+  docs: ['Stores', 'Google Docs'],
+  sheets: ['Stores', 'Google Sheets'],
+  gmail: ['Stores', 'Gmail'],
   marketplace: ['Community', 'Marketplace'],
   documentation: ['Resources', 'Documentation'],
   support: ['Resources', 'Support'],
@@ -94,9 +97,12 @@ export function TopBar({
 
   const quickActionItems: { label: string; view: NavView }[] = [
     { label: 'Create a Claude agent', view: 'create-agent' },
+    { label: 'Create a Project (Multi-Agent Approach)', view: 'create-project' },
     { label: 'Open vector stores', view: 'stores' },
     { label: 'Open Google Drive', view: 'drive' },
-    { label: 'View billing & token usage', view: 'billing' },
+    { label: 'Open Google Docs', view: 'docs' },
+    { label: 'Open Google Sheets', view: 'sheets' },
+    { label: 'Open Gmail', view: 'gmail' },
     { label: 'Browse agent marketplace', view: 'marketplace' },
   ];
   const quickActions = quickActionItems.filter(
@@ -277,25 +283,6 @@ export function TopBar({
           title="Open Gemini Advisor"
         >
           <MessageSquare className="w-[17px] h-[17px]" />
-        </button>
-
-        <div className="h-5 w-px bg-white/[0.08] mx-0.5 hidden sm:block" aria-hidden="true" />
-
-        <button
-          type="button"
-          onClick={() => onNavigate('settings')}
-          className="flex items-center gap-2.5 pl-1 pr-1.5 py-1 rounded-lg hover:bg-white/[0.04] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]/50"
-          aria-label="Open profile settings"
-        >
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-200 via-slate-500 to-slate-800 border border-white/15 flex items-center justify-center text-[11px] font-display font-semibold text-[#080b0f] shrink-0">
-            BM
-          </div>
-          <div className="hidden sm:block text-left leading-tight">
-            <div className="text-[11px] text-slate-500">Admin</div>
-            <div className="text-[13px] font-medium text-slate-100 whitespace-nowrap">
-              Bakar M.
-            </div>
-          </div>
         </button>
       </div>
     </header>

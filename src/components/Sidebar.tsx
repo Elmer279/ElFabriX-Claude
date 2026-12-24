@@ -5,12 +5,14 @@ import {
   ChevronsUpDown,
   Database,
   FileCode2,
+  FileSpreadsheet,
+  GitFork,
   Globe,
   HardDrive,
   HelpCircle,
   LayoutDashboard,
+  Mail,
   Plus,
-  ReceiptText,
   Search,
   Settings,
   X,
@@ -37,7 +39,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'General',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'billing', label: 'Billing', icon: ReceiptText },
     ],
   },
   {
@@ -45,6 +46,11 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'create-agent', label: 'Create an agent', icon: Plus },
       { id: 'agents', label: 'My agents', icon: Bot },
+      {
+        id: 'create-project',
+        label: 'Create a Project (Multi-Agent Approach)',
+        icon: GitFork,
+      },
     ],
   },
   {
@@ -53,6 +59,9 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'create-store', label: 'Create a vector store', icon: Plus },
       { id: 'stores', label: 'My stores', icon: Database },
       { id: 'drive', label: 'Google Drive', icon: HardDrive },
+      { id: 'docs', label: 'Google Docs', icon: FileCode2 },
+      { id: 'sheets', label: 'Google Sheets', icon: FileSpreadsheet },
+      { id: 'gmail', label: 'Gmail', icon: Mail },
     ],
   },
   {
@@ -218,7 +227,7 @@ export function Sidebar({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelect(item.id)}
-                    className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]/50 ${
+                    className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors text-left shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]/50 ${
                       isActive
                         ? 'text-white font-medium bg-gradient-to-r from-[#18f0ea]/[0.16] via-[#18f0ea]/[0.06] to-transparent'
                         : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
@@ -235,7 +244,7 @@ export function Sidebar({
                         isActive ? 'text-[#18f0ea]' : 'text-slate-400'
                       }`}
                     />
-                    <span className="truncate">{item.label}</span>
+                    <span className="leading-snug">{item.label}</span>
                   </button>
                 );
               })}
