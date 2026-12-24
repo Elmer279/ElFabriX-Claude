@@ -26,6 +26,7 @@ const VIEW_BREADCRUMBS: Record<NavView, [string, string]> = {
   agents: ['Agents', 'My agents'],
   'create-store': ['Stores', 'Create a vector store'],
   stores: ['Stores', 'My stores'],
+  drive: ['Stores', 'Google Drive'],
   marketplace: ['Community', 'Marketplace'],
   documentation: ['Resources', 'Documentation'],
   support: ['Resources', 'Support'],
@@ -94,6 +95,7 @@ export function TopBar({
   const quickActionItems: { label: string; view: NavView }[] = [
     { label: 'Create a Claude agent', view: 'create-agent' },
     { label: 'Open vector stores', view: 'stores' },
+    { label: 'Open Google Drive', view: 'drive' },
     { label: 'View billing & token usage', view: 'billing' },
     { label: 'Browse agent marketplace', view: 'marketplace' },
   ];
@@ -270,9 +272,9 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenBriefingFocus}
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]/50"
-          aria-label="Play Claude briefing"
-          title="Jump to Claude Agent briefing"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]/50 cursor-pointer"
+          aria-label="Open Gemini Advisor"
+          title="Open Gemini Advisor"
         >
           <MessageSquare className="w-[17px] h-[17px]" />
         </button>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Check, Pause, Play, X } from 'lucide-react';
+import { Check, Loader2, Pause, Play, Sparkles, X } from 'lucide-react';
 import { ClaudeAgent } from '../types';
+import { analyzeAgentWithGemini, GeminiAgentAudit } from '../services/geminiClient';
 import { ClaudeAgentEmblem, TOOL_META, ToolIcon } from './ToolIcon';
 
 interface AgentInspectorDrawerProps {
@@ -18,11 +19,16 @@ export function AgentInspectorDrawer({
 }: AgentInspectorDrawerProps) {
   const [promptDraft, setPromptDraft] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [audit, setAudit] = useState<GeminiAgentAudit | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
   useEffect(() => {
     if (agent) {
       setPromptDraft(agent.systemPrompt);
       setSavedNotice(false);
+      setAudit(null);
+      setAuditError(null);
     }
   }, [agent]);
 
@@ -40,6 +46,21 @@ export function AgentInspectorDrawer({
     onUpdatePrompt(agent.id, promptDraft);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 1800);
+  };
+
+  const handleRunAudit = async () => {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const { analysis } = await analyzeAgentWithGemini(agent);
+      setAudit(analysis);
+    } catch (err) {
+      setAuditError(
+        err instanceof Error ? err.message : 'Unable to complete Gemini audit.'
+      );
+    } finally {
+      setAuditLoading(false);
+    }
   };
 
   return (
@@ -150,6 +171,73 @@ export function AgentInspectorDrawer({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Gemini Reliability Audit */}
+          <div className="rounded-xl bg-[#151825] border border-white/[0.07] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#18f0ea]" />
+                <span className="text-[13px] font-medium text-white">Gemini Audit</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRunAudit()}
+                disabled={auditLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#18f0ea]/12 border border-[#18f0ea]/35 text-[12px] font-medium text-[#18f0ea] hover:bg-[#18f0ea]/20 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {auditLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Auditing...
+                  </>
+                ) : (
+                  'Run audit'
+                )}
+              </button>
+            </div>
+
+            {auditError && (
+              <p role="alert" className="text-[12px] text-[#ffb199]">
+                {auditError}
+              </p>
+            )}
+
+            {audit ? (
+              <div className="space-y-2.5 text-[12.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Risk assessment</span>
+                  <span
+                    className={`font-mono-tabular font-medium ${
+                      audit.riskLevel === 'Low'
+                        ? 'text-[#18f0ea]'
+                        : audit.riskLevel === 'Moderate'
+                          ? 'text-amber-300'
+                          : 'text-[#ff7c52]'
+                    }`}
+                  >
+                    {audit.riskLevel}
+                  </span>
+                </div>
+                <p className="text-slate-200 leading-relaxed">{audit.summary}</p>
+                <ul className="space-y-1 text-slate-400 list-disc pl-4">
+                  {audit.suggestions.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => setPromptDraft(audit.improvedPrompt)}
+                  className="mt-1 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] text-white transition-colors cursor-pointer"
+                >
+                  Apply suggested prompt
+                </button>
+              </div>
+            ) : !auditLoading && !auditError ? (
+              <p className="text-[12px] text-slate-500">
+                Inspect traces and generate a tuned system prompt with Gemini.
+              </p>
+            ) : null}
           </div>
 
           {/* Editable System Prompt */}

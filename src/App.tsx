@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
   DUAL_RATES_BY_RANGE,
   INITIAL_AGENTS,
@@ -20,6 +21,12 @@ import {
   VectorStore,
   WorkspaceOption,
 } from './types';
+import {
+  clearCachedAccessToken,
+  googleSignIn,
+  initAuth,
+  logoutGoogle,
+} from './services/googleAuth';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { AgentBriefingCard } from './components/AgentBriefingCard';
@@ -29,6 +36,8 @@ import { OverallPerformanceChart } from './components/OverallPerformanceChart';
 import { AgentActivityTable } from './components/AgentActivityTable';
 import { AgentInspectorDrawer } from './components/AgentInspectorDrawer';
 import { InviteMemberModal } from './components/InviteMemberModal';
+import { GeminiAdvisorDrawer } from './components/GeminiAdvisorDrawer';
+import { GoogleDriveView } from './components/GoogleDriveView';
 import {
   BillingView,
   CreateAgentView,
@@ -99,8 +108,75 @@ export default function App() {
 
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [advisorOpen, setAdvisorOpen] = useState(false);
+  const [attachedDriveDoc, setAttachedDriveDoc] = useState<{
+    title: string;
+    content: string;
+  } | null>(null);
   const [briefingFocusCount, setBriefingFocusCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Google Drive Auth state (OAuth token strictly in memory)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [needsAuth, setNeedsAuth] = useState(true);
+  const [driveUser, setDriveUser] = useState<User | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [isSigningInDrive, setIsSigningInDrive] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (signedInUser, accessToken) => {
+        setDriveUser(signedInUser);
+        setDriveToken(accessToken);
+        setNeedsAuth(false);
+        setIsCheckingAuth(false);
+      },
+      () => {
+        setDriveUser(null);
+        setDriveToken(null);
+        setNeedsAuth(true);
+        setIsCheckingAuth(false);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setIsSigningInDrive(true);
+    setAuthNotice(null);
+    try {
+      const result = await googleSignIn();
+      if (result) {
+        setDriveUser(result.user);
+        setDriveToken(result.accessToken);
+        setNeedsAuth(false);
+        showToast('Connected to Google Drive');
+      }
+    } catch (err) {
+      console.error('Google sign-in error:', err);
+      setAuthNotice(
+        'Sign-in was cancelled or blocked. Please allow pop-ups and try again.'
+      );
+    } finally {
+      setIsSigningInDrive(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    await logoutGoogle();
+    setDriveUser(null);
+    setDriveToken(null);
+    setNeedsAuth(true);
+    showToast('Disconnected Google Drive');
+  };
+
+  const handleDriveAuthExpired = () => {
+    clearCachedAccessToken();
+    setDriveToken(null);
+    setNeedsAuth(true);
+    setAuthNotice('Your Google Drive session expired. Please sign in again.');
+  };
 
   const selectedWorkspace: WorkspaceOption =
     WORKSPACES.find((w) => w.id === workspaceId) ?? WORKSPACES[0];
@@ -278,8 +354,8 @@ export default function App() {
           onInspectAgent={(agent) => setInspectedAgentId(agent.id)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenBriefingFocus={() => {
-            setActiveView('dashboard');
-            setBriefingFocusCount((c) => c + 1);
+            setAdvisorOpen(true);
+            setBriefingFocusCount((c) => c);
           }}
         />
 
@@ -290,6 +366,7 @@ export default function App() {
               <div className="xl:col-span-5 flex flex-col gap-7 min-w-0">
                 <AgentBriefingCard
                   workspaceName={selectedWorkspace.name}
+                  agents={agents}
                   activeAgentsCount={activeAgents.length}
                   avgSuccessRate={avgSuccessRate}
                   totalTokensK={totalTokensK}
@@ -298,7 +375,9 @@ export default function App() {
                   voiceEnabled={settings.streamBriefingVoice}
                   focusTrigger={briefingFocusCount}
                   onQuickAction={(action) => {
-                    if (action === 'top-error' && topErrorAgent) {
+                    if (action === 'advisor') {
+                      setAdvisorOpen(true);
+                    } else if (action === 'top-error' && topErrorAgent) {
                       setInspectedAgentId(topErrorAgent.id);
                     } else if (action === 'agents' && topAgent) {
                       setInspectedAgentId(topAgent.id);
@@ -370,6 +449,25 @@ export default function App() {
             />
           )}
 
+          {activeView === 'drive' && (
+            <GoogleDriveView
+              user={driveUser}
+              token={driveToken}
+              isCheckingAuth={isCheckingAuth}
+              needsAuth={needsAuth}
+              isSigningIn={isSigningInDrive}
+              authNotice={authNotice}
+              onSignIn={() => void handleGoogleSignIn()}
+              onSignOut={() => void handleGoogleSignOut()}
+              onAuthExpired={handleDriveAuthExpired}
+              onAnalyzeFile={(title, content) => {
+                setAttachedDriveDoc({ title, content });
+                setAdvisorOpen(true);
+              }}
+              onToast={showToast}
+            />
+          )}
+
           {activeView === 'billing' && (
             <BillingView agents={agents} workspace={selectedWorkspace} />
           )}
@@ -408,6 +506,25 @@ export default function App() {
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         onInvite={handleInviteMember}
+      />
+
+      {/* Gemini Live Workspace Advisor Drawer */}
+      <GeminiAdvisorDrawer
+        open={advisorOpen}
+        onClose={() => setAdvisorOpen(false)}
+        workspaceName={selectedWorkspace.name}
+        attachedDoc={attachedDriveDoc}
+        onClearAttachedDoc={() => setAttachedDriveDoc(null)}
+        workspaceContext={[
+          `Workspace: ${selectedWorkspace.name} (${selectedWorkspace.plan}, budget $${selectedWorkspace.monthlyBudgetUsd}/mo)`,
+          `Active agents: ${activeAgents.length}/${agents.length}, avg success: ${avgSuccessRate}%, total tokens: ${totalTokensK}k`,
+          `Vector stores (${stores.length}): ${stores.map((s) => `${s.name} (${s.chunks} chunks, ${s.retrievalMetric})`).join('; ')}`,
+          'Agents:',
+          ...agents.map(
+            (a) =>
+              `- ${a.name} (${a.model}, ${a.status}): ${a.successRate}% ok, ${a.errorRate}% err, ${a.avgLatencyMs}ms, ${a.tokensUsedK}k tokens, $${a.monthlyCostUsd.toFixed(2)}`
+          ),
+        ].join('\n')}
       />
 
       {/* Quiet Toast Feedback */}

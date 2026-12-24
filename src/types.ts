@@ -5,6 +5,7 @@ export type NavView =
   | 'agents'
   | 'create-store'
   | 'stores'
+  | 'drive'
   | 'marketplace'
   | 'documentation'
   | 'support'

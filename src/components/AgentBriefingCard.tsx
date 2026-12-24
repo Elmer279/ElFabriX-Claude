@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, MicOff, Pause, Play } from 'lucide-react';
+import { Loader2, Mic, MicOff, Pause, Play, Sparkles } from 'lucide-react';
+import { ClaudeAgent } from '../types';
+import { generateGeminiBriefing } from '../services/geminiClient';
 import { ClaudeAgentEmblem } from './ToolIcon';
 
 interface AgentBriefingCardProps {
   workspaceName: string;
+  agents: ClaudeAgent[];
   activeAgentsCount: number;
   avgSuccessRate: number;
   totalTokensK: number;
@@ -11,7 +14,7 @@ interface AgentBriefingCardProps {
   topErrorAgentName: string;
   voiceEnabled: boolean;
   focusTrigger: number;
-  onQuickAction: (action: 'top-error' | 'billing' | 'agents') => void;
+  onQuickAction: (action: 'top-error' | 'billing' | 'agents' | 'advisor') => void;
 }
 
 const WAVE_BARS = [
@@ -21,6 +24,7 @@ const WAVE_BARS = [
 
 export function AgentBriefingCard({
   workspaceName,
+  agents,
   activeAgentsCount,
   avgSuccessRate,
   totalTokensK,
@@ -33,14 +37,18 @@ export function AgentBriefingCard({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [progress, setProgress] = useState(0.28); // matches reference partial highlight
+  const [customBriefing, setCustomBriefing] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [briefingError, setBriefingError] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const transcript = useMemo(
+  const defaultTranscript = useMemo(
     () =>
       `Welcome back, Bakar I have prepared an overview for ${workspaceName}. ${activeAgentsCount} Claude agents are active at ${avgSuccessRate}% average success across ${totalTokensK.toLocaleString()}k tokens.`,
     [workspaceName, activeAgentsCount, avgSuccessRate, totalTokensK]
   );
 
+  const transcript = customBriefing ?? defaultTranscript;
   const words = useMemo(() => transcript.split(' '), [transcript]);
 
   useEffect(() => {
@@ -109,6 +117,33 @@ export function AgentBriefingCard({
     setIsListening((prev) => !prev);
   };
 
+  const handleGenerateBriefing = async () => {
+    if (isGenerating) return;
+    setIsGenerating(true);
+    setBriefingError(null);
+    setIsPlaying(false);
+    try {
+      const { briefing } = await generateGeminiBriefing({
+        workspaceName,
+        activeAgentsCount,
+        avgSuccessRate,
+        totalTokensK,
+        topAgentName,
+        topErrorAgentName,
+        agents,
+      });
+      setCustomBriefing(briefing);
+      setProgress(0.32);
+      setIsPlaying(true);
+    } catch (err) {
+      setBriefingError(
+        err instanceof Error ? err.message : 'Unable to generate Gemini briefing.'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   return (
     <section
       ref={cardRef}
@@ -129,8 +164,8 @@ export function AgentBriefingCard({
           </div>
         </div>
 
-        {/* Interactive Waveform Pill + Play Button */}
-        <div className="flex items-center gap-2.5 bg-[#20202e]/85 border border-white/[0.06] rounded-full pl-3.5 pr-1.5 py-1.5 shrink-0">
+        {/* Interactive Waveform Pill + Gemini Refresh + Play Button */}
+        <div className="flex items-center gap-2 bg-[#20202e]/85 border border-white/[0.06] rounded-full pl-3 pr-1.5 py-1.5 shrink-0">
           <div className="flex items-center gap-[2.5px] h-6" role="group" aria-label="Briefing progress scrubber">
             {WAVE_BARS.map((heightPct, idx) => {
               const barRatio = (idx + 1) / WAVE_BARS.length;
@@ -159,6 +194,20 @@ export function AgentBriefingCard({
               );
             })}
           </div>
+          <button
+            type="button"
+            onClick={() => void handleGenerateBriefing()}
+            disabled={isGenerating}
+            title="Generate live Gemini briefing"
+            aria-label="Generate live Gemini briefing"
+            className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 text-[#18f0ea] flex items-center justify-center hover:bg-white/[0.12] disabled:opacity-50 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18f0ea]"
+          >
+            {isGenerating ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+          </button>
           <button
             type="button"
             onClick={handleTogglePlay}
@@ -192,15 +241,35 @@ export function AgentBriefingCard({
           })}
         </p>
 
+        {briefingError && (
+          <p
+            role="alert"
+            className="mt-2.5 text-[12px] text-[#ffb199] bg-[#3f2018]/70 border border-[#ff7c52]/35 rounded-lg px-3 py-1.5"
+          >
+            {briefingError}
+          </p>
+        )}
+
         {isListening && (
           <div className="mt-3.5 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => {
                 setIsListening(false);
+                onQuickAction('advisor');
+              }}
+              className="inline-flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-md bg-[#18f0ea]/12 border border-[#18f0ea]/40 text-[#18f0ea] hover:bg-[#18f0ea]/20 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" />
+              Ask Gemini Advisor
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsListening(false);
                 onQuickAction('top-error');
               }}
-              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#ff7c52]/60 hover:text-white transition-colors whitespace-nowrap"
+              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#ff7c52]/60 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               Inspect {topErrorAgentName}
             </button>
@@ -210,7 +279,7 @@ export function AgentBriefingCard({
                 setIsListening(false);
                 onQuickAction('agents');
               }}
-              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#18f0ea]/60 hover:text-white transition-colors whitespace-nowrap"
+              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#18f0ea]/60 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               Open {topAgentName}
             </button>
@@ -220,7 +289,7 @@ export function AgentBriefingCard({
                 setIsListening(false);
                 onQuickAction('billing');
               }}
-              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#8576f5]/60 hover:text-white transition-colors whitespace-nowrap"
+              className="text-[12px] px-2.5 py-1 rounded-md bg-white/[0.06] border border-white/10 text-slate-200 hover:border-[#8576f5]/60 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               Review token spend
             </button>

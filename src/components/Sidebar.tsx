@@ -6,6 +6,7 @@ import {
   Database,
   FileCode2,
   Globe,
+  HardDrive,
   HelpCircle,
   LayoutDashboard,
   Plus,
@@ -51,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'create-store', label: 'Create a vector store', icon: Plus },
       { id: 'stores', label: 'My stores', icon: Database },
+      { id: 'drive', label: 'Google Drive', icon: HardDrive },
     ],
   },
   {
